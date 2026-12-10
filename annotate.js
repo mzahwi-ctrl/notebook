@@ -63,6 +63,19 @@
     g.strokeStyle = INK; g.lineCap = 'round'; g.lineJoin = 'round';
     var lw = Math.max(2.5, 4.2 * u), placed = [], notes = [];
     function free(r) { return placed.every(function (p) { return r.x > p.x + p.w || r.x + r.w < p.x || r.y > p.y + p.h || r.y + r.h < p.y; }); }
+    /* MAP Target Setting Sheet: values written on the lines, the score bar and the target lines on the graph */
+    (fb.bars || []).forEach(function (br) {
+      var x0 = br.x0 * W, x1 = br.x1 * W, yt = br.y0 * H, yb = br.y1 * H; if (!(x1 > x0 && yb > yt)) return;
+      g.save(); g.lineWidth = lw * .9; g.strokeStyle = INK; g.fillStyle = 'rgba(91,33,182,.13)'; g.fillRect(x0, yt, x1 - x0, yb - yt);
+      g.beginPath(); for (var hx = x0 - (yb - yt); hx < x1; hx += 14 * u) { g.moveTo(Math.max(hx, x0), yb - Math.max(0, x0 - hx)); g.lineTo(Math.min(hx + (yb - yt), x1), yb - Math.min(yb - yt, x1 - hx)); }
+      g.globalAlpha = .55; g.stroke(); g.globalAlpha = 1; g.lineWidth = lw; g.beginPath(); g.moveTo(jit(x0, 2), yb); g.lineTo(jit(x0, 2), yt); g.lineTo(jit(x1, 2), yt); g.lineTo(jit(x1, 2), yb); g.stroke(); g.restore();
+      if (br.label) hand(g, br.label, (x0 + x1) / 2, yt - 44 * u, Math.round(36 * u), W, 'center');
+    });
+    (fb.lines || []).forEach(function (ln) {
+      var x0 = ln.x0 * W, x1 = ln.x1 * W, y = ln.y * H; g.save(); g.lineWidth = lw; g.strokeStyle = INK; g.setLineDash([lw * 3, lw * 2]);
+      g.beginPath(); g.moveTo(x0, y); g.lineTo(x1, y); g.stroke(); g.restore(); if (ln.label) hand(g, ln.label, (x0 + x1) / 2, y - 40 * u, Math.round(30 * u), W, 'center');
+    });
+    (fb.write || []).forEach(function (wr) { hand(g, wr.t, clamp(wr.x, 0, 1) * W, clamp(wr.y, 0, 1) * H - (wr.s || 38) * u * .8, Math.round((wr.s || 38) * u), wr.w ? wr.w * W : W * .5, wr.a || 'left'); });
     (fb.items || []).forEach(function (it) {
       var x = clamp(+it.x || 0, 0, 1) * W, y = clamp(+it.y || 0, 0, 1) * H, b = (it.box || []).map(Number), sz = 46 * u;
       g.lineWidth = lw;
