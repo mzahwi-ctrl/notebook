@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My Maths Notebook · DSK</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@700&family=Lexend:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: warm, simple, for 11–14 year olds (many ELL)
+   IDEA: the student's own maths notebook, with the teacher's purple pen
+   PICTURE: their page with purple ticks and notes
+   COLOUR and TYPE: DSK purple #5b2d87, gold #c9a227, teacher ink #3b0764; Lexend + Caveat for the teacher's hand
+   LAYOUT: header card with name, big upload button, then the pages */
+:root{--pu:#5b2d87;--ink:#3b0764;--gold:#c9a227;--bg:#f6f2fb;--line:#e4dcef}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:#1d1428;font:16px/1.5 Lexend,system-ui,sans-serif}
+header{background:var(--pu);color:#fff;padding:22px max(5vw,16px) 26px;background-image:linear-gradient(transparent 31px,rgba(255,255,255,.08) 32px),linear-gradient(90deg,transparent 31px,rgba(255,255,255,.08) 32px);background-size:32px 32px}
+.wrap{max-width:900px;margin:auto}
+h1{margin:0;font-size:clamp(26px,5vw,36px);line-height:1.1}h1 small{display:block;font:700 22px Caveat,cursive;color:#f3e3ff;margin-top:4px}
+.who{margin-top:10px;font-size:15px;opacity:.9}
+main{padding:18px max(5vw,16px) 60px}
+.card{background:#fff;border:1px solid var(--line);border-radius:18px;padding:16px 18px;margin-bottom:16px;box-shadow:0 6px 18px rgba(59,7,100,.06)}
+.up{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 20px;border-radius:14px;border:2px solid var(--pu);background:#fff;color:var(--pu);font:600 16px Lexend,sans-serif;cursor:pointer}
+.btn.big{background:var(--pu);color:#fff;font-size:18px;min-height:56px;padding:0 26px}
+.btn:disabled{opacity:.5}
+input[type=text]{min-height:44px;border:1.5px solid var(--line);border-radius:12px;padding:0 12px;font:16px Lexend,sans-serif;flex:1 1 220px}
+.msg{margin-top:10px;font-weight:600;color:var(--ink)}
+.err{color:#b4232a}
+.pages{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.pg{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#fff;cursor:pointer;text-align:left;padding:0;font:inherit}
+.pg img{display:block;width:100%;aspect-ratio:3/4;object-fit:cover;background:#eee}
+.pg span{display:block;padding:7px 9px;font-size:13px}
+.st{font-weight:800}.st.todo{color:#b45309}.st.done{color:#15803d}.st.marking,.st.waiting{color:var(--pu)}.st.error{color:#b4232a}
+.view canvas{width:100%;height:auto;border-radius:12px;border:1px solid var(--line)}
+.todolist{font:700 24px/1.25 Caveat,cursive;color:var(--ink)}
+.empty{color:#6b5d7c}
+.spin{width:18px;height:18px;border:3px solid #e9dcf7;border-top-color:var(--pu);border-radius:50%;animation:sp 1s linear infinite;display:inline-block;vertical-align:-3px}
+@keyframes sp{to{transform:rotate(1turn)}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header><div class="wrap"><h1>My Maths Notebook<small>Upload your pages · get your teacher's feedback</small></h1><div class="who" id="who">Scan your QR card to start.</div></div></header>
+<main class="wrap" id="app"><div class="card empty">Open this page by scanning <b>your own QR card</b> from your teacher.</div></main>
+
+<script src="annotate.js"></script>
+<script>
+{
+/* ===== the Apps Script web-app link (from the Arena's "Notebook Portal" tab) ===== */
+const API = 'https://script.google.com/macros/s/AKfycbxxdN239Z0C5aa_z026s2E1mD74bwYgUKYk6U2omMR2jPJXW6J7fC6nL6DD5Bm5FEnc/exec';
+
+const $ = s => document.querySelector(s), app = $('#app');
+const E = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const ST = {waiting: '⏳ Waiting for feedback', marking: '⏳ Waiting for feedback', todo: '✏️ Correct in purple pen', done: '✅ All done', error: '⚠️ Ask your teacher'};
+let me = null, pages = [], view = '', busy = '', imgs = {};
+
+function fromParam() {
+  try { const p = new URLSearchParams(location.search).get('s'); if (p) { const j = JSON.parse(decodeURIComponent(escape(atob(p.replace(/-/g, '+').replace(/_/g, '/'))))); localStorage.setItem('nb.me', JSON.stringify(j)); history.replaceState(null, '', location.pathname); return j; } } catch (e) {}
+  try { return JSON.parse(localStorage.getItem('nb.me') || 'null'); } catch (e) { return null; }
+}
+async function get(params) { const r = await fetch(API + '?' + new URLSearchParams(params)); const j = await r.json(); if (!j.ok) throw new Error(j.error); return j; }
+async function post(body) { const r = await fetch(API, {method: 'POST', headers: {'Content-Type': 'text/plain;charset=utf-8'}, body: JSON.stringify(body)}); const j = await r.json(); if (!j.ok) throw new Error(j.error); return j; }
+
+async function load() {
+  try { const j = await get({a: 'list', s: JSON.stringify(me)}); pages = j.pages || []; draw(); pages.forEach(p => thumb(p.id)); }
+  catch (e) { app.innerHTML = `<div class="card err">${E(e.message)}</div>`; }
+}
+async function img(id) {
+  if (imgs[id]) return imgs[id];
+  const j = await get({a: 'img', s: JSON.stringify(me), id});
+  const b = await (await fetch('data:' + j.type + ';base64,' + j.data)).blob(), u = URL.createObjectURL(b);
+  return imgs[id] = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = u; });
+}
+async function thumb(id) { try { const i = await img(id); const el = document.querySelector(`[data-th="${id}"]`); if (el) el.src = i.src; } catch (e) {} }
+
+async function shrink(file) {
+  const b = await createImageBitmap(file), s = Math.min(1, 1800 / Math.max(b.width, b.height)), c = document.createElement('canvas');
+  c.width = Math.round(b.width * s); c.height = Math.round(b.height * s); c.getContext('2d').drawImage(b, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', .85);
+}
+async function upload(files, of) {
+  const note = ($('#note') || {}).value || '';
+  for (let i = 0; i < files.length; i++) {
+    busy = `<span class="spin"></span> Sending page ${i + 1} of ${files.length}…`; draw();
+    try { const j = await post({a: 'upload', s: me, data: await shrink(files[i]), of: of || '', note}); pages.unshift(j.page); view = j.page.id; }
+    catch (e) { busy = ''; draw(); alertBox(e.message); return; }
+  }
+  busy = '✅ Sent! Your teacher will write the feedback on your page soon. Come back later to read it.'; view = ''; draw(); pages.forEach(x => thumb(x.id));
+}
+function alertBox(m) { const d = $('#msg'); if (d) { d.className = 'msg err'; d.textContent = m; } }
+
+function draw() {
+  if (!me) return;
+  $('#who').innerHTML = `<b>${E(me.n)}</b> · Class ${E(me.c)}`;
+  const p = pages.find(x => x.id === view);
+  app.innerHTML = `<div class="card"><div class="up">
+      <label class="btn big">📷 Take a photo of my page<input type="file" accept="image/*" capture="environment" hidden id="cam"></label>
+      <label class="btn">🖼 Choose photos<input type="file" accept="image/*" multiple hidden id="files"></label></div>
+      <div class="up" style="margin-top:10px"><input type="text" id="note" placeholder="Optional: which lesson or task is this? (e.g. Lesson 2.3 exit ticket)"></div>
+      <div class="msg" id="msg">${busy || 'One clear photo per page, flat, in good light, with the whole page in the picture.'}</div></div>
+    ${p ? `<div class="card view"><div class="up" style="justify-content:space-between;margin-bottom:10px"><b class="st ${p.status}">${ST[p.status] || ''}</b>
+        <span><button class="btn" id="back">← All my pages</button></span></div><canvas id="cv"></canvas>
+        ${p.feedback && p.feedback.error ? `<p class="err">${E(p.feedback.error)}</p>` : ''}${!p.feedback ? '<p class="msg">Your teacher has not written the feedback on this page yet. Come back later.</p>' : ''}
+        ${p.status === 'todo' ? `<div class="card" style="margin:12px 0 0;background:#fbf8ff"><div class="todolist">${(p.feedback.summary?.todo || []).map(t => '☐ ' + E(t)).join('<br>')}</div>
+          <p style="margin:10px 0">Correct these in your notebook with your <b style="color:#7e22ce">purple pen</b>, then upload the corrected page:</p>
+          <label class="btn big">📷 Upload my corrections<input type="file" accept="image/*" capture="environment" hidden id="fix"></label></div>` : ''}
+        <div class="up" style="margin-top:12px"><button class="btn" id="dl">⬇ Save this feedback page</button></div></div>` : ''}
+    <div class="card"><h2 style="margin:0 0 10px;font-size:20px">My pages</h2>${pages.length ? `<div class="pages">${pages.map(x => `<button class="pg" data-id="${E(x.id)}"><img data-th="${E(x.id)}" alt="">
+      <span class="st ${x.status}">${ST[x.status] || ''}</span><span>${new Date(x.at).toLocaleDateString('en-GB', {day: 'numeric', month: 'short'})}${x.of ? ' · corrections' : ''}${x.note ? ' · ' + E(x.note) : ''}</span></button>`).join('')}</div>` : '<p class="empty">No pages yet. Take a photo of your first page.</p>'}</div>`;
+  pages.forEach(x => { if (imgs[x.id]) { const el = document.querySelector(`[data-th="${x.id}"]`); if (el) el.src = imgs[x.id].src; } });
+  if (p) paint(p);
+}
+async function paint(p) {
+  try { const i = await img(p.id); await document.fonts.load('700 40px Caveat'); const c = $('#cv'); if (c) NB_DRAW(c, i, p.feedback); }
+  catch (e) { alertBox('Could not open the photo: ' + e.message); }
+}
+function openPage(id) { view = id; draw(); scrollTo({top: 0, behavior: 'smooth'}); }
+
+app.addEventListener('click', e => {
+  const b = e.target.closest('[data-id]'); if (b) return openPage(b.dataset.id);
+  if (e.target.id === 'back') { view = ''; draw(); }
+  if (e.target.id === 'dl') { const c = $('#cv'); if (!c) return; const a = document.createElement('a'); a.href = c.toDataURL('image/jpeg', .9); a.download = 'My feedback ' + new Date().toISOString().slice(0, 10) + '.jpg'; a.click(); }
+});
+app.addEventListener('change', e => {
+  const f = [...(e.target.files || [])]; if (!f.length) return;
+  if (e.target.id === 'cam' || e.target.id === 'files') upload(f, '');
+  if (e.target.id === 'fix') upload(f, view);
+});
+
+me = fromParam();
+if (me && /^PASTE/.test(API)) app.innerHTML = '<div class="card err">The portal is not connected yet. Tell your teacher.</div>';
+else if (me) { draw(); load(); }
+}
+</script>
+</body>
+</html>
