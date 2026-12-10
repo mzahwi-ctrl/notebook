@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Notebook Portal · Teacher</title>
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@700&family=Lexend:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm teacher's desk
+   IDEA: a class register of notebook pages
+   PICTURE: each student's latest page with the purple feedback
+   COLOUR and TYPE: DSK purple, teacher ink #3b0764, Lexend
+   LAYOUT: class tabs, student table, page viewer */
+:root{--pu:#5b2d87;--ink:#3b0764;--line:#e4dcef}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#f6f2fb;color:#1d1428;font:15px/1.5 Lexend,system-ui,sans-serif}
+header{background:var(--pu);color:#fff;padding:16px max(4vw,14px)}h1{margin:0;font-size:26px}
+main{padding:16px max(4vw,14px);max-width:1300px;margin:auto}
+.btn{min-height:40px;padding:0 14px;border-radius:10px;border:2px solid var(--pu);background:#fff;color:var(--pu);font:600 14px Lexend,sans-serif;cursor:pointer}
+.btn.on,.btn.p{background:var(--pu);color:#fff}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+input{min-height:40px;border:1.5px solid var(--line);border-radius:10px;padding:0 10px;font:15px Lexend,sans-serif}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:16px}@media(max-width:900px){.grid{grid-template-columns:1fr}}
+table{width:100%;border-collapse:collapse;background:#fff;border-radius:12px;overflow:hidden}
+th{background:var(--pu);color:#fff;text-align:left;padding:8px;font-size:13px}td{padding:7px 8px;border-bottom:1px solid #eee;vertical-align:top}
+.chip{display:inline-block;border-radius:99px;padding:2px 9px;font-size:12px;font-weight:700;margin:2px;cursor:pointer;border:0}
+.todo{background:#fff1d6;color:#92400e}.waiting{background:#e0ecff;color:#1e40af}.done{background:#dcfce7;color:#166534}.marking{background:#ede4fb;color:var(--pu)}.error{background:#fde2e2;color:#991b1b}
+.box{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px}
+canvas{width:100%;height:auto;border-radius:10px}
+.muted{color:#6b5d7c}
+</style>
+</head>
+<body>
+<header><h1>📓 Notebook Portal · Teacher view</h1></header>
+<main id="app"></main>
+<script src="annotate.js"></script>
+<script>
+{
+const API = 'https://script.google.com/macros/s/AKfycbxxdN239Z0C5aa_z026s2E1mD74bwYgUKYk6U2omMR2jPJXW6J7fC6nL6DD5Bm5FEnc/exec';
+const $ = s => document.querySelector(s), app = $('#app');
+const E = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const SL = {todo: 'to correct', done: 'done', waiting: 'waiting', marking: 'waiting', error: 'error'};
+let key = '', data = [], cls = '', sel = null, msg = '';
+try { key = localStorage.getItem('nb.key') || ''; cls = localStorage.getItem('nb.cls') || ''; } catch (e) {}
+async function get(p) { const r = await fetch(API + '?' + new URLSearchParams(p)); const j = await r.json(); if (!j.ok) throw new Error(j.error); return j; }
+async function post(b) { const r = await fetch(API, {method: 'POST', headers: {'Content-Type': 'text/plain;charset=utf-8'}, body: JSON.stringify(b)}); const j = await r.json(); if (!j.ok) throw new Error(j.error); return j; }
+async function load() { msg = 'Loading…'; draw(); try { data = (await get({a: 'teacher', key})).classes || []; msg = ''; if (!cls && data[0]) cls = data[0].c; } catch (e) { msg = e.message; } draw(); }
+function draw() {
+  if (!key) { app.innerHTML = `<div class="box"><p>Enter the teacher key (the SECRET from the Arena's Notebook Portal tab).</p><div class="row"><input id="k" type="password" placeholder="Teacher key" style="flex:1"><button class="btn p" id="go">Open</button></div></div>`; return; }
+  const C = data.find(x => x.c === cls) || {students: []};
+  const cnt = s => C.students.reduce((a, st) => a + st.pages.filter(p => p.status === s).length, 0);
+  app.innerHTML = `<div class="row">${data.map(x => `<button class="btn ${x.c === cls ? 'on' : ''}" data-c="${E(x.c)}">${E(x.c)}</button>`).join('') || '<span class="muted">No uploads yet.</span>'}
+    <button class="btn" id="rl">↻ Refresh</button><button class="btn p" id="col">📥 Collect new pages (${data.reduce((a, x) => a + x.students.reduce((b, st) => b + st.pages.filter(p => p.status === 'waiting' || p.status === 'marking').length, 0), 0)})</button>
+    <label class="btn p" style="display:inline-flex;align-items:center">📤 Send feedback file<input type="file" id="fbf" accept=".json,application/json" hidden></label><span class="muted">${E(msg)}</span><button class="btn" id="out" style="margin-left:auto">Change key</button></div>
+    ${cls ? `<div class="row muted">${C.students.length} students uploaded · <span class="chip todo">${cnt('todo')} to correct</span><span class="chip done">${cnt('done')} done</span><span class="chip waiting">${cnt('waiting')} waiting</span>${cnt('error') ? `<span class="chip error">${cnt('error')} error</span>` : ''}</div>` : ''}
+    <div class="grid"><div><table><tr><th>Student</th><th>Pages (newest first)</th></tr>${C.students.map(st => `<tr><td><b>${E(st.n)}</b><br><span class="muted">${E(st.k)}</span></td><td>${st.pages.map(p => `<button class="chip ${p.status}" data-p="${E(p.id)}" data-s="${E(st.n)}">${new Date(p.at).toLocaleDateString('en-GB', {day: 'numeric', month: 'short'})}${p.of ? ' ✎' : ''} · ${SL[p.status] || p.status}</button>`).join('')}</td></tr>`).join('')}</table></div>
+    <div class="box" id="viewer">${sel ? `<div class="row"><b>${E(sel.s)}</b><span class="muted">${E(sel.p.note || '')}</span><button class="btn" id="rm" style="margin-left:auto">↺ Mark again next time</button></div><canvas id="cv"></canvas>` : '<p class="muted">Choose a page to see the feedback the student sees.</p>'}</div></div>`;
+  if (sel) paint();
+}
+/* 1. collect every waiting page into one file for the Arena */
+async function collect(btn) {
+  const W = []; data.forEach(C => C.students.forEach(st => st.pages.filter(p => p.status === 'waiting' || p.status === 'marking').forEach(p => W.push({c: C.c, n: st.n, k: st.k, p}))));
+  if (!W.length) { msg = 'No new pages waiting.'; return draw(); }
+  btn.disabled = true; const out = [];
+  for (let i = 0; i < W.length; i++) {
+    btn.textContent = `Collecting ${i + 1} of ${W.length}…`;
+    try { const im = await get({a: 'timg', key, id: W[i].p.id}); let prev = null;
+      if (W[i].p.of) { try { const pv = await get({a: 'prev', key, id: W[i].p.of}); prev = pv.page && pv.page.feedback ? (pv.page.feedback.items || []).map(x => ({task: x.label, status: x.status, fix: x.fix})) : null; } catch (e) {} }
+      out.push({id: W[i].p.id, c: W[i].c, n: W[i].n, k: W[i].k, at: W[i].p.at, note: W[i].p.note || '', of: W[i].p.of || '', prev, img: 'data:' + im.type + ';base64,' + im.data}); }
+    catch (e) { msg = 'Could not collect one page: ' + e.message; }
+  }
+  const blob = new Blob([JSON.stringify({type: 'dsk-notebook-pages', v: 1, at: new Date().toISOString(), pages: out})], {type: 'application/json'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `Notebook pages ${new Date().toISOString().slice(0, 16).replace('T', ' ').replace(':', '.')}.json`; a.click();
+  msg = `✓ ${out.length} pages saved. Drop the file into the Arena's Notebook Portal tab.`; draw();
+}
+/* 2. send the Arena's feedback file back to the students */
+async function sendFeedback(file) {
+  try { const j = JSON.parse(await file.text()); if (j.type !== 'dsk-notebook-feedback') throw new Error('This is not a feedback file from the Arena.');
+    let done = 0; for (let i = 0; i < j.items.length; i += 15) { msg = `Sending feedback ${Math.min(i + 15, j.items.length)} of ${j.items.length}…`; draw(); done += (await post({a: 'feedback', key, items: j.items.slice(i, i + 15)})).done; }
+    msg = `✓ Feedback sent for ${done} pages. Students can see it now.`; await load(); msg = `✓ Feedback sent for ${done} pages. Students can see it now.`; draw();
+  } catch (e) { msg = e.message; draw(); }
+}
+app.addEventListener('change', e => { if (e.target.id === 'fbf' && e.target.files[0]) sendFeedback(e.target.files[0]); });
+async function paint() {
+  try { const j = await get({a: 'timg', key, id: sel.p.id}); const i = new Image(); i.src = 'data:' + j.type + ';base64,' + j.data; await i.decode(); await document.fonts.load('700 40px Caveat'); NB_DRAW($('#cv'), i, sel.p.feedback); }
+  catch (e) { $('#viewer').insertAdjacentHTML('beforeend', `<p class="error">${E(e.message)}</p>`); }
+}
+app.addEventListener('click', async e => {
+  const t = e.target;
+  if (t.id === 'go') { key = $('#k').value.trim(); try { localStorage.setItem('nb.key', key); } catch (er) {} return load(); }
+  if (t.id === 'out') { key = ''; try { localStorage.removeItem('nb.key'); } catch (er) {} return draw(); }
+  if (t.id === 'rl') return load();
+  if (t.dataset.c) { cls = t.dataset.c; sel = null; try { localStorage.setItem('nb.cls', cls); } catch (er) {} return draw(); }
+  if (t.dataset.p) { const C = data.find(x => x.c === cls); for (const st of C.students) { const p = st.pages.find(x => x.id === t.dataset.p); if (p) sel = {s: st.n, p}; } return draw(); }
+  if (t.id === 'rm' && sel) { t.disabled = true; try { await post({a: 'requeue', key, id: sel.p.id}); sel.p.status = 'waiting'; msg = 'This page will be in the next collection.'; } catch (er) { msg = er.message; } draw(); }
+  if (t.id === 'col') collect(t);
+});
+if (/^PASTE/.test(API)) app.innerHTML = '<div class="box error">Paste the Apps Script link at the top of teacher.html first.</div>'; else if (key) load(); else draw();
+}
+</script>
+</body>
+</html>
