@@ -50,7 +50,7 @@ function draw() {
   const C = data.find(x => x.c === cls) || {students: []};
   const cnt = s => C.students.reduce((a, st) => a + st.pages.filter(p => p.status === s).length, 0);
   app.innerHTML = `<div class="row">${data.map(x => `<button class="btn ${x.c === cls ? 'on' : ''}" data-c="${E(x.c)}">${E(x.c)}</button>`).join('') || '<span class="muted">No uploads yet.</span>'}
-    <button class="btn" id="rl">↻ Refresh</button><button class="btn p" id="col">📥 Collect new pages (${data.reduce((a, x) => a + x.students.reduce((b, st) => b + st.pages.filter(p => p.status === 'waiting' || p.status === 'marking').length, 0), 0)})</button>
+    <button class="btn" id="rl">↻ Refresh</button><button class="btn p" id="col">📥 Collect ${E(cls)} new pages (${(data.find(x => x.c === cls) || {students: []}).students.reduce((b, st) => b + st.pages.filter(p => p.status === 'waiting' || p.status === 'marking').length, 0)})</button>
     <label class="btn p" style="display:inline-flex;align-items:center">📤 Send feedback file<input type="file" id="fbf" accept=".json,application/json" hidden></label><span class="muted">${E(msg)}</span><button class="btn" id="out" style="margin-left:auto">Change key</button></div>
     ${cls ? `<div class="row muted">${C.students.length} students uploaded · <span class="chip todo">${cnt('todo')} to correct</span><span class="chip done">${cnt('done')} done</span><span class="chip waiting">${cnt('waiting')} waiting</span>${cnt('error') ? `<span class="chip error">${cnt('error')} error</span>` : ''}</div>` : ''}
     <div class="grid"><div><table><tr><th>Student</th><th>Pages (newest first)</th></tr>${C.students.map(st => `<tr><td><b>${E(st.n)}</b><br><span class="muted">${E(st.k)}</span></td><td>${st.pages.map(p => `<button class="chip ${p.status}" data-p="${E(p.id)}" data-s="${E(st.n)}">${new Date(p.at).toLocaleDateString('en-GB', {day: 'numeric', month: 'short'})}${p.of ? ' ✎' : ''} · ${SL[p.status] || p.status}</button>`).join('')}</td></tr>`).join('')}</table></div>
@@ -59,8 +59,8 @@ function draw() {
 }
 /* 1. collect every waiting page into one file for the Arena */
 async function collect(btn) {
-  const W = []; data.forEach(C => C.students.forEach(st => st.pages.filter(p => p.status === 'waiting' || p.status === 'marking').forEach(p => W.push({c: C.c, n: st.n, k: st.k, p}))));
-  if (!W.length) { msg = 'No new pages waiting.'; return draw(); }
+  const W = []; data.filter(C => C.c === cls).forEach(C => C.students.forEach(st => st.pages.filter(p => p.status === 'waiting' || p.status === 'marking').forEach(p => W.push({c: C.c, n: st.n, k: st.k, p}))));
+  if (!W.length) { msg = `No new pages waiting in ${cls}.`; return draw(); }
   btn.disabled = true; const out = [];
   for (let i = 0; i < W.length; i++) {
     btn.textContent = `Collecting ${i + 1} of ${W.length}…`;
@@ -70,7 +70,7 @@ async function collect(btn) {
     catch (e) { msg = 'Could not collect one page: ' + e.message; }
   }
   const blob = new Blob([JSON.stringify({type: 'dsk-notebook-pages', v: 1, at: new Date().toISOString(), pages: out})], {type: 'application/json'});
-  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `Notebook pages ${new Date().toISOString().slice(0, 16).replace('T', ' ').replace(':', '.')}.json`; a.click();
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `Notebook pages ${cls} ${new Date().toISOString().slice(0, 16).replace('T', ' ').replace(':', '.')}.json`; a.click();
   msg = `✓ ${out.length} pages saved. Drop the file into the Arena's Notebook Portal tab.`; draw();
 }
 /* 2. send the Arena's feedback file back to the students */
